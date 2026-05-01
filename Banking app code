@@ -1,0 +1,114 @@
+import sqlite3
+
+# --- DATABASE SETUP ---
+def setup_database():
+    conn = sqlite3.connect(':memory:')
+    cursor = conn.cursor()
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS accounts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            balance REAL NOT NULL
+        )
+    ''')
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS transactions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            account_id INTEGER,
+            type TEXT,
+            amount REAL,
+            FOREIGN KEY (account_id) REFERENCES accounts (id)
+        )
+    ''')
+    conn.commit()
+    return conn
+
+# --- BANKING LOGIC ---
+def create_account(conn, name, initial_deposit):
+    cursor = conn.cursor()
+    cursor.execute('INSERT INTO accounts (name, balance) VALUES (?, ?)', (name, initial_deposit))
+    conn.commit()
+    print(f"Account created for {name} with balance {initial_deposit}.")
+
+def get_accounts(conn):
+    cursor = conn.cursor()
+    cursor.execute('SELECT * FROM accounts')
+    return cursor.fetchall()
+
+def update_balance(conn, account_id, amount, transaction_type):
+    cursor = conn.cursor()
+    cursor.execute('SELECT balance FROM accounts WHERE id = ?', (account_id,))
+    row = cursor.fetchone()
+    
+    if not row:
+        print("Account not found.")
+        return
+
+    current_balance = row[0]
+    if transaction_type == "Withdraw" and current_balance < amount:
+        print("Error: Insufficient funds.")
+        return
+
+    new_balance = current_balance + amount if transaction_type == "Deposit" else current_balance - amount
+    
+    cursor.execute('UPDATE accounts SET balance = ? WHERE id = ?', (new_balance, account_id))
+    cursor.execute('INSERT INTO transactions (account_id, type, amount) VALUES (?, ?, ?)', 
+                   (account_id, transaction_type, amount))
+    conn.commit()
+    print(f"{transaction_type} successful. New balance: {new_balance}")
+
+# --- TERMINAL UI ---
+def main():
+    conn = setup_database()
+    
+    while True:
+        print("\n--- Banking App Menu ---")
+        print("1. Create Account")
+        print("2. Deposit Money")
+        print("3. Withdraw Money")
+        print("4. Check Balance")
+        print("5. List Accounts")
+        print("6. Exit")
+        
+        choice = input("Select an option: ")
+
+        if choice == '1':
+            name = input("Enter name: ")
+            amount = float(input("Enter initial deposit: "))
+            create_account(conn, name, amount)
+        
+        elif choice == '2':
+            acc_id = int(input("Enter Account ID: "))
+            amount = float(input("Enter deposit amount: "))
+            update_balance(conn, acc_id, amount, "Deposit")
+
+        elif choice == '3':
+            acc_id = int(input("Enter Account ID: "))
+            amount = float(input("Enter withdrawal amount: "))
+            update_balance(conn, acc_id, amount, "Withdraw")
+
+        elif choice == '4':
+            acc_id = int(input("Enter Account ID: "))
+            cursor = conn.cursor()
+            cursor.execute('SELECT name, balance FROM accounts WHERE id = ?', (acc_id,))
+            res = cursor.fetchone()
+            if res:
+                print(f"Account: {res[0]} | Balance: {res[1]}")
+            else:
+                print("Account not found.")
+
+        elif choice == '5':
+            accounts = get_accounts(conn)
+            print("\nExisting Accounts:")
+            for acc in accounts:
+                print(f"ID: {acc[0]} | Name: {acc[1]} | Balance: {acc[2]}")
+
+        elif choice == '6':
+            conn.close()
+            break
+        else:
+            print("Invalid choice. Try again.")
+
+if __name__ == "__main__":
+    main()
+    
